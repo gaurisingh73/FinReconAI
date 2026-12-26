@@ -1,0 +1,45 @@
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: finrecon
+      POSTGRES_USER: finrecon
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-finrecon_demo_password}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U finrecon -d finrecon"]
+      interval: 3s
+      timeout: 3s
+      retries: 25
+  ai:
+    build: ./ai
+    environment:
+      AI_PROVIDER: ${AI_PROVIDER:-demo}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GEMINI_MODEL: ${GEMINI_MODEL:-gemini-2.5-flash}
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
+      interval: 4s
+      timeout: 4s
+      retries: 20
+  backend:
+    build: ./backend
+    environment:
+      DB_URL: jdbc:postgresql://db:5432/finrecon
+      DB_USER: finrecon
+      DB_PASSWORD: ${DB_PASSWORD:-finrecon_demo_password}
+      AI_URL: http://ai:8000
+    depends_on:
+      db:
+        condition: service_healthy
+      ai:
+        condition: service_healthy
+  frontend:
+    build: ./frontend
+    ports:
+      - "127.0.0.1:3000:80"
+    depends_on:
+      - backend
+volumes:
+  postgres_data:
